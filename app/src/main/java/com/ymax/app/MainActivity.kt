@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -46,16 +47,11 @@ class MainActivity : Activity() {
             setPadding(dp(26), dp(28), dp(26), dp(28))
             setBackgroundColor(bg)
         }
-
-        val brand = TextView(this).apply {
-            text = "Y MAX"
-            textSize = 34f
-            letterSpacing = 0.16f
-            setTextColor(white)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            gravity = Gravity.CENTER
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ymax_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        root.addView(brand, matchWrap())
+        root.addView(logo, LinearLayout.LayoutParams(dp(180), dp(180)))
 
         val subtitle = TextView(this).apply {
             text = "WELCOME BACK"

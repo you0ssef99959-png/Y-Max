@@ -7,6 +7,7 @@ on:
       - '**.kt'
       - '**.kts'
       - '**.xml'
+      - '**.png'
       - '.github/workflows/build-apk.yml'
 jobs:
   build:
