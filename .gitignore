@@ -1,3 +1,15 @@
 .gradle/
 local.properties
 build/
+
+# Local backup files
+*.backup
+*.backup2
+*.before-*
+*.controls-backup
+*.with-mangled-controls
+*.login-broken-backup
+
+*.backup.*
+
+*.backup*

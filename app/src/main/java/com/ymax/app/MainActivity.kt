@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
@@ -25,6 +26,8 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(160, 160, 170)
     private val accent = Color.rgb(225, 225, 230)
     private var sessionToken: String? = null
+    private var sessionRole: String = ""
+    private var currentUsername: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,7 +115,11 @@ class MainActivity : Activity() {
                 val pass = password.text.toString()
 
                 if (user.isBlank() || pass.isBlank()) {
-                    Toast.makeText(this@MainActivity, "Enter your login details", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Enter your login details",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return@setOnClickListener
                 }
 
@@ -124,14 +131,36 @@ class MainActivity : Activity() {
                     .put("password", pass)
 
                 apiRequest("/api/ymax/login", "POST", body) { code, result ->
-                    isEnabled = true
-                    text = "LOGIN"
-
                     if (code == 200 && result?.optBoolean("success") == true) {
                         sessionToken = result.optString("token")
+                        sessionRole = "admin"
+                        currentUsername = result.optString("username", user)
+                        isEnabled = true
+                        text = "LOGIN"
                         password.text.clear()
                         showAccount()
+                    } else if (code == 401) {
+                        apiRequest("/api/ymax/user-login", "POST", body) { userCode, userResult ->
+                            isEnabled = true
+                            text = "LOGIN"
+
+                            if (userCode == 200 && userResult?.optBoolean("success") == true) {
+                                sessionToken = userResult.optString("token")
+                                sessionRole = "user"
+                                currentUsername = userResult.optString("username", user)
+                                password.text.clear()
+                                showUserHome()
+                            } else {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    userResult?.optString("message") ?: "بيانات الدخول غير صحيحة",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
                     } else {
+                        isEnabled = true
+                        text = "LOGIN"
                         Toast.makeText(
                             this@MainActivity,
                             result?.optString("message") ?: "Connection failed",
@@ -216,26 +245,49 @@ class MainActivity : Activity() {
     private fun showAccount() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(28), dp(26), dp(28))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(bg)
         }
+
+        val username = TextView(this).apply {
+            text = currentUsername
+            textSize = 16f
+            setTextColor(white)
+            gravity = Gravity.END
+        }
+        root.addView(username, matchWrap())
+
+        val center = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        root.addView(center, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ymax_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        root.addView(logo, LinearLayout.LayoutParams(dp(180), dp(180)))
+        center.addView(logo, LinearLayout.LayoutParams(dp(150), dp(150)))
+
+        val activate = Button(this).apply {
+            text = "انقر للتفعيل"
+            textSize = 18f
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+        }
+        center.addView(activate, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+        ))
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(22))
+            setPadding(dp(20), dp(20), dp(20), dp(20))
             background = rounded(panel, Color.rgb(48, 48, 54))
         }
-        root.addView(card, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(card, matchWrap())
 
         val heading = TextView(this).apply {
             text = "Y Max Account"
@@ -267,6 +319,403 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(12) })
 
+        if (sessionRole == "admin") {
+            val manageUsers = Button(this).apply {
+                text = "MANAGE USERS"
+                setTextColor(Color.BLACK)
+                setBackground(rounded(accent))
+                isAllCaps = false
+                setOnClickListener { showUsers() }
+            }
+            card.addView(manageUsers, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(12) })
+        }
+
+        setContentView(root)
+    }
+
+    private fun showUsers() {
+        if (sessionRole != "admin") {
+            showUserHome()
+            return
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setBackgroundColor(bg)
+        }
+
+        val heading = TextView(this).apply {
+            text = "MANAGE USERS"
+            textSize = 23f
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        root.addView(heading, matchWrap())
+
+        val formCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(panel, Color.rgb(48, 48, 54))
+        }
+        root.addView(formCard, matchWrap())
+
+        formCard.addView(label("USERNAME"))
+        val usernameInput = field("Username")
+        formCard.addView(usernameInput, fieldParams())
+
+        formCard.addView(label("PASSWORD"))
+        val passwordInput = field("Password").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        formCard.addView(passwordInput, fieldParams())
+
+        formCard.addView(label("DURATION IN DAYS"))
+        val durationInput = field("Example: 7").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        formCard.addView(durationInput, fieldParams())
+
+        val createButton = Button(this).apply {
+            text = "CREATE USER"
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+        }
+        formCard.addView(createButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+        ).apply { topMargin = dp(12) })
+
+        val usersHeading = TextView(this).apply {
+            text = "USER ACCOUNTS"
+            textSize = 17f
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        root.addView(usersHeading, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) })
+
+        val usersList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(this).apply {
+            addView(usersList)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        fun loadUsers() {
+            usersList.removeAllViews()
+            apiRequest("/api/admin/users", "GET", null) { code, result ->
+                if (code != 200 || result?.optBoolean("success") != true) {
+                    Toast.makeText(
+                        this,
+                        result?.optString("message") ?: "Could not load users",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@apiRequest
+                }
+
+                val users = result.optJSONArray("users")
+                if (users == null || users.length() == 0) {
+                    usersList.addView(TextView(this).apply {
+                        text = "No user accounts yet"
+                        setTextColor(muted)
+                        textSize = 14f
+                    }, matchWrap())
+                    return@apiRequest
+                }
+
+                for (i in 0 until users.length()) {
+                    val user = users.optJSONObject(i) ?: continue
+                    val id = user.optString("id")
+                    val name = user.optString("username")
+                    val active = user.optBoolean("active")
+                    val days = user.optInt("durationDays")
+                    val expiry = user.optString("expiresAt", "")
+
+                    val item = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(14), dp(14), dp(14))
+                        background = rounded(panel, Color.rgb(48, 48, 54))
+                    }
+                    usersList.addView(item, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(10) })
+
+                    item.addView(TextView(this).apply {
+                        text = name
+                        textSize = 17f
+                        setTextColor(white)
+                        typeface = Typeface.DEFAULT_BOLD
+                    })
+
+                    item.addView(TextView(this).apply {
+                        val status = if (active) "Active" else "Disabled"
+                        val expiryText = if (expiry.isBlank() || expiry == "null") {
+                            "Not started yet"
+                        } else {
+                            expiry.replace("T", " ").take(16)
+                        }
+                        text = "Status: $status\nDuration: $days days\nExpires: $expiryText"
+                        textSize = 13f
+                        setTextColor(muted)
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) })
+
+                    val toggle = Button(this).apply {
+                        text = if (active) "DISABLE USER" else "ACTIVATE USER"
+                        setTextColor(Color.BLACK)
+                        setBackground(rounded(accent))
+                        isAllCaps = false
+                        setOnClickListener {
+                            isEnabled = false
+                            val update = JSONObject().put("active", !active)
+                            apiRequest("/api/admin/users/$id", "PATCH", update) { updateCode, updateResult ->
+                                isEnabled = true
+                                if (updateCode == 200 &&
+                                    updateResult?.optBoolean("success") == true
+                                ) {
+                                    loadUsers()
+                                } else {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        updateResult?.optString("message") ?: "Update failed",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                    item.addView(toggle, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                    ).apply { topMargin = dp(10) })
+
+                    val editDuration = Button(this).apply {
+                        text = "EDIT DURATION"
+                        setTextColor(Color.BLACK)
+                        setBackground(rounded(accent))
+                        isAllCaps = false
+                        setOnClickListener {
+                            val input = EditText(this@MainActivity).apply {
+                                hint = "Duration in days"
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                                setText(days.toString())
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Edit duration for $name")
+                                .setView(input)
+                                .setNegativeButton("CANCEL", null)
+                                .setPositiveButton("SAVE") { _, _ ->
+                                    val newDays = input.text.toString().toIntOrNull()
+                                    if (newDays == null || newDays !in 1..3650) {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Enter a duration from 1 to 3650 days",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        val body = JSONObject().put("durationDays", newDays)
+                                        apiRequest("/api/admin/users/$id", "PATCH", body) { c, r ->
+                                            if (c == 200 && r?.optBoolean("success") == true) {
+                                                loadUsers()
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Duration updated",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    r?.optString("message") ?: "Update failed",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    }
+                    item.addView(editDuration, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                    ).apply { topMargin = dp(8) })
+
+                    val changeUserPassword = Button(this).apply {
+                        text = "CHANGE USER PASSWORD"
+                        setTextColor(Color.BLACK)
+                        setBackground(rounded(accent))
+                        isAllCaps = false
+                        setOnClickListener {
+                            val input = EditText(this@MainActivity).apply {
+                                hint = "New password"
+                                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Change password for $name")
+                                .setView(input)
+                                .setNegativeButton("CANCEL", null)
+                                .setPositiveButton("SAVE") { _, _ ->
+                                    val newPassword = input.text.toString()
+                                    if (newPassword.length !in 12..128) {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Password must be 12 to 128 characters",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        val body = JSONObject().put("password", newPassword)
+                                        apiRequest("/api/admin/users/$id/password", "POST", body) { c, r ->
+                                            if (c == 200 && r?.optBoolean("success") == true) {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Password updated",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    r?.optString("message") ?: "Update failed",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    }
+                    item.addView(changeUserPassword, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                    ).apply { topMargin = dp(8) })
+
+                    val deleteUser = Button(this).apply {
+                        text = "DELETE USER"
+                        setTextColor(Color.WHITE)
+                        setBackground(rounded(Color.rgb(170, 45, 45)))
+                        isAllCaps = false
+                        setOnClickListener {
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Delete $name?")
+                                .setMessage("This account will be permanently deleted.")
+                                .setNegativeButton("CANCEL", null)
+                                .setPositiveButton("DELETE") { _, _ ->
+                                    apiRequest("/api/admin/users/$id", "DELETE", JSONObject()) { c, r ->
+                                        if (c == 200 && r?.optBoolean("success") == true) {
+                                            loadUsers()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "User deleted",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                r?.optString("message") ?: "Delete failed",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    }
+                    item.addView(deleteUser, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                    ).apply { topMargin = dp(8) })
+                }
+            }
+        }
+
+        createButton.setOnClickListener {
+            val name = usernameInput.text.toString().trim()
+            val password = passwordInput.text.toString()
+            val days = durationInput.text.toString().toIntOrNull()
+
+            if (name.isBlank() || password.isBlank() || days == null) {
+                Toast.makeText(this, "Complete all fields", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            createButton.isEnabled = false
+            val body = JSONObject()
+                .put("username", name)
+                .put("password", password)
+                .put("durationDays", days)
+
+            apiRequest("/api/admin/users", "POST", body) { code, result ->
+                createButton.isEnabled = true
+                if (code == 200 && result?.optBoolean("success") == true) {
+                    usernameInput.text.clear()
+                    passwordInput.text.clear()
+                    durationInput.text.clear()
+                    Toast.makeText(this, "User created successfully", Toast.LENGTH_SHORT).show()
+                    loadUsers()
+                } else {
+                    Toast.makeText(
+                        this,
+                        result?.optString("message") ?: "Could not create user",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        val back = Button(this).apply {
+            text = "BACK"
+            setTextColor(white)
+            setBackground(rounded(Color.rgb(35, 35, 41)))
+            isAllCaps = false
+            setOnClickListener { showAccount() }
+        }
+        root.addView(back, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(12) })
+
+        setContentView(root)
+        loadUsers()
+    }
+
+    private fun showUserHome() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(bg)
+        }
+        val username = TextView(this).apply {
+            text = currentUsername
+            textSize = 16f
+            setTextColor(white)
+            gravity = Gravity.END
+        }
+        root.addView(username, matchWrap())
+        val center = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        root.addView(center, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val activate = Button(this).apply {
+            text = "انقر للتفعيل"
+            textSize = 18f
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+        }
+        center.addView(activate, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+        ))
         setContentView(root)
     }
 
