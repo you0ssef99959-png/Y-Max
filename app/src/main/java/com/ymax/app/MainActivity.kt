@@ -289,28 +289,6 @@ private fun showDevices() {
     root.addView(label("DEVICE CODE"))
     root.addView(codeInput, fieldParams())
 
-    val add = Button(this).apply {
-        text = "ADD DEVICE"
-        setOnClickListener {
-            val code = codeInput.text.toString().trim()
-            if (code.isBlank()) {
-                Toast.makeText(this@MainActivity, "Enter a device code", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            isEnabled = false
-            apiRequest("/api/devices", "POST", JSONObject().put("code", code)) { status, result ->
-                isEnabled = true
-                if (status == 200 && result?.optBoolean("success") == true) {
-                    codeInput.text.clear()
-                    loadDevices()
-                } else {
-                    Toast.makeText(this@MainActivity, result?.optString("message") ?: "Add failed", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-    root.addView(add, matchWrap())
-
     val list = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -348,6 +326,29 @@ private fun showDevices() {
             }
         }
     }
+
+
+    val add = Button(this).apply {
+        text = "ADD DEVICE"
+        setOnClickListener {
+            val code = codeInput.text.toString().trim()
+            if (code.isBlank()) {
+                Toast.makeText(this@MainActivity, "Enter a device code", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            isEnabled = false
+            apiRequest("/api/devices", "POST", JSONObject().put("code", code)) { status, result ->
+                isEnabled = true
+                if (status == 200 && result?.optBoolean("success") == true) {
+                    codeInput.text.clear()
+                    loadDevices()
+                } else {
+                    Toast.makeText(this@MainActivity, result?.optString("message") ?: "Add failed", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    root.addView(add, matchWrap())
 
     val back = Button(this).apply {
         text = "BACK"
