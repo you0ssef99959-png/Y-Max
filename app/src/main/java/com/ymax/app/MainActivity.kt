@@ -254,10 +254,110 @@ class MainActivity : Activity() {
         }
         card.addView(change, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(24) })
+        ).apply { topMargin = dp(12) })
+
+        val devices = Button(this).apply {
+            text = "MANAGE DEVICES"
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+            setOnClickListener { showDevices() }
+        }
+        card.addView(devices, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(12) })
 
         setContentView(root)
     }
+
+private fun showDevices() {
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(24), dp(20), dp(24))
+        setBackgroundColor(bg)
+    }
+
+    val heading = TextView(this).apply {
+        text = "Manage Devices"
+        textSize = 24f
+        setTextColor(white)
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    root.addView(heading)
+
+    val codeInput = field("Enter device code")
+    root.addView(label("DEVICE CODE"))
+    root.addView(codeInput, fieldParams())
+
+    val add = Button(this).apply {
+        text = "ADD DEVICE"
+        setOnClickListener {
+            val code = codeInput.text.toString().trim()
+            if (code.isBlank()) {
+                Toast.makeText(this@MainActivity, "Enter a device code", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            isEnabled = false
+            apiRequest("/api/devices", "POST", JSONObject().put("code", code)) { status, result ->
+                isEnabled = true
+                if (status == 200 && result?.optBoolean("success") == true) {
+                    codeInput.text.clear()
+                    loadDevices()
+                } else {
+                    Toast.makeText(this@MainActivity, result?.optString("message") ?: "Add failed", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    root.addView(add, matchWrap())
+
+    val list = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+    root.addView(list, matchWrap())
+
+    fun loadDevices() {
+        list.removeAllViews()
+        apiRequest("/api/devices", "GET") { status, result ->
+            list.removeAllViews()
+            val devices = result?.optJSONArray("devices")
+            if (status != 200 || devices == null) {
+                list.addView(TextView(this).apply {
+                    text = "Could not load devices"
+                    setTextColor(white)
+                })
+                return@apiRequest
+            }
+
+            for (i in 0 until devices.length()) {
+                val item = devices.optJSONObject(i) ?: continue
+                val id = item.optString("id")
+                val deviceCode = item.optString("code")
+                val active = item.optBoolean("active", true)
+
+                val toggle = Button(this).apply {
+                    text = deviceCode + if (active) " - DEACTIVATE" else " - ACTIVATE"
+                    setOnClickListener {
+                        val body = JSONObject().put("active", active.not())
+                        apiRequest("/api/devices/$id", "PATCH", body) { _, _ ->
+                            loadDevices()
+                        }
+                    }
+                }
+                list.addView(toggle, matchWrap())
+            }
+        }
+    }
+
+    val back = Button(this).apply {
+        text = "BACK"
+        setOnClickListener { showAccount() }
+    }
+    root.addView(back, matchWrap())
+
+    setContentView(root)
+    loadDevices()
+}
 
     private fun showChangePassword() {
         val root = LinearLayout(this).apply {
