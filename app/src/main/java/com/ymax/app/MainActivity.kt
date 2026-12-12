@@ -14,6 +14,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(8, 8, 10)
@@ -21,6 +24,7 @@ class MainActivity : Activity() {
     private val white = Color.WHITE
     private val muted = Color.rgb(160, 160, 170)
     private val accent = Color.rgb(225, 225, 230)
+    private var sessionToken: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,11 +108,37 @@ class MainActivity : Activity() {
             setBackground(rounded(accent))
             isAllCaps = false
             setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    "Login will be connected to your private server in the next stage.",
-                    Toast.LENGTH_LONG
-                ).show()
+                val user = username.text.toString().trim()
+                val pass = password.text.toString()
+
+                if (user.isBlank() || pass.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Enter your login details", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                isEnabled = false
+                text = "PLEASE WAIT"
+
+                val body = JSONObject()
+                    .put("username", user)
+                    .put("password", pass)
+
+                apiRequest("/api/ymax/login", "POST", body) { code, result ->
+                    isEnabled = true
+                    text = "LOGIN"
+
+                    if (code == 200 && result?.optBoolean("success") == true) {
+                        sessionToken = result.optString("token")
+                        password.text.clear()
+                        showAccount()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            result?.optString("message") ?: "Connection failed",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         }
         card.addView(login, LinearLayout.LayoutParams(
@@ -122,6 +152,229 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(footer, matchWrap().apply { topMargin = dp(26) })
+        setContentView(root)
+    }
+
+
+    private fun apiRequest(
+        path: String,
+        method: String,
+        body: JSONObject? = null,
+        callback: (Int, JSONObject?) -> Unit
+    ) {
+        Thread {
+            var code = 0
+            var result: JSONObject? = null
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection = (URL("http://127.0.0.1:3000" + path)
+                    .openConnection() as HttpURLConnection)
+
+                connection.requestMethod = method
+                connection.connectTimeout = 7000
+                connection.readTimeout = 7000
+                connection.setRequestProperty("Content-Type", "application/json")
+
+                if (sessionToken != null) {
+                    connection.setRequestProperty(
+                        "Authorization",
+                        "Bearer $sessionToken"
+                    )
+                }
+
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.outputStream.use {
+                        it.write(body.toString().toByteArray(Charsets.UTF_8))
+                    }
+                }
+
+                code = connection.responseCode
+                val stream = if (code in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+                val response = stream?.bufferedReader()?.use { it.readText() }
+                if (!response.isNullOrBlank()) {
+                    result = JSONObject(response)
+                }
+            } catch (_: Exception) {
+                code = 0
+            } finally {
+                connection?.disconnect()
+            }
+
+            runOnUiThread {
+                if (!isFinishing) callback(code, result)
+            }
+        }.start()
+    }
+
+    private fun showAccount() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(28), dp(26), dp(28))
+            setBackgroundColor(bg)
+        }
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ymax_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        root.addView(logo, LinearLayout.LayoutParams(dp(180), dp(180)))
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(22))
+            background = rounded(panel, Color.rgb(48, 48, 54))
+        }
+        root.addView(card, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val heading = TextView(this).apply {
+            text = "Y Max Account"
+            textSize = 23f
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        card.addView(heading)
+
+        val change = Button(this).apply {
+            text = "CHANGE PASSWORD"
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+            setOnClickListener { showChangePassword() }
+        }
+        card.addView(change, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(24) })
+
+        setContentView(root)
+    }
+
+    private fun showChangePassword() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(28), dp(26), dp(28))
+            setBackgroundColor(bg)
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(22))
+            background = rounded(panel, Color.rgb(48, 48, 54))
+        }
+        root.addView(card, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val heading = TextView(this).apply {
+            text = "Change Password"
+            textSize = 23f
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        card.addView(heading)
+
+        fun passwordInput(hintText: String): EditText {
+            return field(hintText).apply {
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+        }
+
+        val current = passwordInput("Current password")
+        val next = passwordInput("New password")
+        val confirm = passwordInput("Confirm new password")
+
+        card.addView(label("CURRENT PASSWORD"))
+        card.addView(current, fieldParams())
+
+        card.addView(label("NEW PASSWORD"), matchWrap().apply {
+            topMargin = dp(16)
+        })
+        card.addView(next, fieldParams())
+
+        card.addView(label("CONFIRM NEW PASSWORD"), matchWrap().apply {
+            topMargin = dp(16)
+        })
+        card.addView(confirm, fieldParams())
+
+        val save = Button(this).apply {
+            text = "SAVE PASSWORD"
+            setTextColor(Color.BLACK)
+            setBackground(rounded(accent))
+            isAllCaps = false
+        }
+        card.addView(save, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(24) })
+
+        save.setOnClickListener {
+            val oldPass = current.text.toString()
+            val newPass = next.text.toString()
+            val confirmPass = confirm.text.toString()
+
+            if (oldPass.isBlank() || newPass.isBlank() || confirmPass.isBlank()) {
+                Toast.makeText(this, "Fill in all fields", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            if (newPass.length < 12) {
+                Toast.makeText(this, "New password must be at least 12 characters", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+
+            if (newPass != confirmPass) {
+                Toast.makeText(this, "New passwords do not match", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            save.isEnabled = false
+            save.text = "PLEASE WAIT"
+
+            val body = JSONObject()
+                .put("currentPassword", oldPass)
+                .put("newPassword", newPass)
+
+            apiRequest("/api/ymax/change-password", "POST", body) { code, result ->
+                save.isEnabled = true
+                save.text = "SAVE PASSWORD"
+
+                if (code == 200 && result?.optBoolean("success") == true) {
+                    sessionToken = result.optString("token")
+                    Toast.makeText(this, "Password changed successfully", Toast.LENGTH_LONG).show()
+                    showAccount()
+                } else {
+                    Toast.makeText(
+                        this,
+                        result?.optString("message") ?: "Could not change password",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        val back = Button(this).apply {
+            text = "BACK"
+            setTextColor(white)
+            setBackground(rounded(Color.rgb(35, 35, 41)))
+            isAllCaps = false
+            setOnClickListener { showAccount() }
+        }
+        card.addView(back, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(12) })
+
         setContentView(root)
     }
 
