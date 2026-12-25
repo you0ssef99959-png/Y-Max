@@ -2,6 +2,10 @@ package com.ymax.app
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +24,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : Activity() {
+
+    private var pendingBubbleStart = false
     private val bg = Color.rgb(8, 8, 10)
     private val panel = Color.rgb(19, 19, 23)
     private val white = Color.WHITE
@@ -46,6 +52,49 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun activateFloatingBubble() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)
+        ) {
+            pendingBubbleStart = true
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+            return
+        }
+        startBubbleService()
+    }
+
+    private fun startBubbleService() {
+        val intent = Intent(this, FloatingBubbleService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingBubbleStart) {
+            pendingBubbleStart = false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                Settings.canDrawOverlays(this)
+            ) {
+                startBubbleService()
+            } else {
+                Toast.makeText(
+                    this,
+                    "فعّل صلاحية الظهور فوق التطبيقات لتشغيل الفقاعة",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
 
     private fun showLogin() {
         val root = LinearLayout(this).apply {
@@ -278,6 +327,7 @@ class MainActivity : Activity() {
             setBackground(rounded(accent))
             isAllCaps = false
         }
+        activate.setOnClickListener { activateFloatingBubble() }
         center.addView(activate, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
         ))
@@ -713,6 +763,7 @@ class MainActivity : Activity() {
             setBackground(rounded(accent))
             isAllCaps = false
         }
+        activate.setOnClickListener { activateFloatingBubble() }
         center.addView(activate, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
         ))
