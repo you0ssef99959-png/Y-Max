@@ -77,6 +77,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun stopBubbleService() {
+        val intent = Intent(this, FloatingBubbleService::class.java)
+        stopService(intent)
+        Toast.makeText(this, "تم إخفاء فقاعة Y Max", Toast.LENGTH_SHORT).show()
+    }
+
     override fun onResume() {
         super.onResume()
         if (pendingBubbleStart) {
@@ -331,6 +337,20 @@ class MainActivity : Activity() {
         center.addView(activate, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
         ))
+
+        val hideBubble = Button(this).apply {
+            text = "إخفاء الفقاعة"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(65, 65, 72)))
+            isAllCaps = false
+        }
+        hideBubble.setOnClickListener { stopBubbleService() }
+        val hideParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        )
+        hideParams.topMargin = dp(10)
+        center.addView(hideBubble, hideParams)
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -767,6 +787,20 @@ class MainActivity : Activity() {
         center.addView(activate, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
         ))
+
+        val hideBubble = Button(this).apply {
+            text = "إخفاء الفقاعة"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(65, 65, 72)))
+            isAllCaps = false
+        }
+        hideBubble.setOnClickListener { stopBubbleService() }
+        val hideParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        )
+        hideParams.topMargin = dp(10)
+        center.addView(hideBubble, hideParams)
         setContentView(root)
     }
 
